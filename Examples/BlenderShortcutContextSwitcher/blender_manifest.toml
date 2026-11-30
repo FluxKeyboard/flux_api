@@ -7,7 +7,7 @@ name = "Blender Context Polymath Updater"
 tagline = "Connect Blender to Polymath"
 maintainer = "Flux"
 
-type = "extensino"
+type = "extension"
 
 tags = ["System", "Development"]
 
