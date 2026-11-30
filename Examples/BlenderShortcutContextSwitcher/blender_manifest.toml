@@ -50,3 +50,4 @@ wheels = [
 
 [permissions]
 network = "Connects to the local Polymath API"
+files = "Reads the Polymath config and TLS certificate"

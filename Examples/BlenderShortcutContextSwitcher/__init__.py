@@ -1,12 +1,3 @@
-bl_info = {
-    "name": "Blender Context Polymath Updater",
-    "author": "Flux",
-    "version": (1, 0),
-    "blender": (4, 5, 11),
-    "location": "System Console",
-    "description": "Sends updates about the current Blender workspace context to Polymath",
-    "category": "System",
-}
 import bpy
 
 from plyer import notification
