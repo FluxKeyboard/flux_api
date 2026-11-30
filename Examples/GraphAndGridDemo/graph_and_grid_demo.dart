@@ -191,18 +191,19 @@ class PolymathConfig {
     return familyNames.first;
   }
 
-  static String _configPath() {
-    return p.join(
-      desktopRoot(
-        operatingSystem: Platform.operatingSystem,
-        env: Platform.environment,
-        packageFamilyName: Platform.isWindows
-            ? _windowsPackageFamilyName()
-            : null,
-      ),
-      'config',
-      'keys.json',
+  /// Polymath's data folder (LocalState\flux for the MSIX install on Windows).
+  static String dataRoot() {
+    return desktopRoot(
+      operatingSystem: Platform.operatingSystem,
+      env: Platform.environment,
+      packageFamilyName: Platform.isWindows
+          ? _windowsPackageFamilyName()
+          : null,
     );
+  }
+
+  static String _configPath() {
+    return p.join(dataRoot(), 'config', 'keys.json');
   }
 }
 
@@ -330,13 +331,7 @@ class Demo {
 
     bool validKey = false;
 
-    final savedKeyPath = p.join(
-      PolymathConfig.desktopRoot(
-        operatingSystem: Platform.operatingSystem,
-        env: Platform.environment,
-      ),
-      'key.txt',
-    );
+    final savedKeyPath = p.join(PolymathConfig.dataRoot(), 'key.txt');
     File keyFile = File(savedKeyPath);
 
     if (await keyFile.exists()) {
@@ -346,7 +341,7 @@ class Demo {
         validKey = true;
       }
     } else {
-      await keyFile.create();
+      await keyFile.create(recursive: true);
     }
 
     if (!validKey) {
