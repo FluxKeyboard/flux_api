@@ -3,6 +3,14 @@ import urllib.request
 import urllib.error
 from .ssl_service import SslService
 
+
+# Raised for any non-2xx HTTP response, so callers can tell API errors apart from other failures
+class ApiError(Exception):
+    def __init__(self, status_code):
+        super().__init__(status_code)
+        self.status_code = status_code
+
+
 class ApiClient:
     def __init__(self, port, api_key=None):
         self.port = port
@@ -57,4 +65,4 @@ class ApiClient:
                     return raw
 
         except urllib.error.HTTPError as e:
-            raise Exception(e.code)
+            raise ApiError(e.code)
