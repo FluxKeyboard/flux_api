@@ -1,9 +1,9 @@
 import threading
 
-from config_service import ConfigService
-from secretStore import SecretStore
-from apiClient import ApiClient
-from websocketClient import WebSocketClient
+from .config_service import ConfigService
+from .secretStore import SecretStore
+from .apiClient import ApiClient, ApiError
+from .websocketClient import WebSocketClient
 
 class PolymathConnectionManager:
     def __init__(self, notificationCallback):
@@ -127,7 +127,8 @@ class PolymathConnectionManager:
     def handle_error(self, e):
         self.connected = False
 
-        status_code = e.args[0]
+        # Only HTTP errors carry a status code. Anything else (missing config, TLS problems, network errors) just retries
+        status_code = e.status_code if isinstance(e, ApiError) else None
         if status_code == 401:
             self.api_key = None
             self.api_client.set_api_key(None)
@@ -178,8 +179,14 @@ class PolymathConnectionManager:
                 self.attempting_auth = True
                 result = self.api_client.post("/authentication/register", {})
                 self.api_key = result["message"]
-                self.secret_store.save_api_key(self.api_key)
                 self.api_client.set_api_key(self.api_key)
+
+                # The key is valid for this session even if secure storage fails, so a storage error must not
+                # trigger re-registration. The user will just be asked to approve again next time Blender starts
+                try:
+                    self.secret_store.save_api_key(self.api_key)
+                except Exception as e:
+                    print(f"[Polymath] Could not save API key to secure storage: {e}")
 
             except Exception as e:
                 self.handle_error(e)
