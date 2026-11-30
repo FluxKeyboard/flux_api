@@ -3,7 +3,11 @@
 API_URL="https://localhost:52323/v1"
 SERVICE="inputLanguageMonitorExample"
 USER="api-key"
-CONFIG_DIR="$HOME/flux/config"
+# Polymath's data root: XDG_DATA_HOME when it is an absolute path, otherwise ~/.local/share
+case "$XDG_DATA_HOME" in
+	/*) CONFIG_DIR="$XDG_DATA_HOME/flux/config" ;;
+	*) CONFIG_DIR="$HOME/.local/share/flux/config" ;;
+esac
 CONFIG_FILE="$CONFIG_DIR/keys.json"
 
 connected=false

@@ -30,7 +30,14 @@ class PolymathConfig {
   final bool apiActive;
   final int port;
 
-  PolymathConfig({required this.apiActive, required this.port});
+  /// Folder holding Polymath's self-signed TLS certificate (cert.pem).
+  final String publicKeyLocation;
+
+  PolymathConfig({
+    required this.apiActive,
+    required this.port,
+    required this.publicKeyLocation,
+  });
 
   static PolymathConfig load() {
     final file = File(_configPath());
@@ -45,7 +52,48 @@ class PolymathConfig {
       throw TestFailure('Polymath API is not active');
     }
 
-    return PolymathConfig(apiActive: json['apiActive'], port: json['openPort']);
+    final publicKeyLocation = json['publicKeyLocation'];
+    if (publicKeyLocation is! String || publicKeyLocation.isEmpty) {
+      throw TestFailure('publicKeyLocation is missing from ${file.path}');
+    }
+
+    return PolymathConfig(
+      apiActive: json['apiActive'],
+      port: json['openPort'],
+      publicKeyLocation: _resolvePublicKeyLocation(publicKeyLocation),
+    );
+  }
+
+  /// Current Polymath versions write the TLS certificate under %APPDATA%. When
+  /// the MSIX install creates that folder, Windows redirects it into the
+  /// package's LocalCache\Roaming folder, but keys.json still records the
+  /// %APPDATA% path, which other apps cannot see. If the recorded folder is
+  /// missing, we look in LocalCache.
+  static String _resolvePublicKeyLocation(String location) {
+    if (!Platform.isWindows || Directory(location).existsSync()) {
+      return location;
+    }
+
+    final ctx = contextFor('windows');
+    final env = Platform.environment;
+    final appData = envValue(env, 'APPDATA');
+    final localAppData = _windowsLocalAppData(ctx, env);
+    if (appData == null ||
+        localAppData == null ||
+        !ctx.isWithin(appData, location)) {
+      return location;
+    }
+
+    final redirected = ctx.join(
+      localAppData,
+      'Packages',
+      _windowsPackageFamilyName(),
+      'LocalCache',
+      'Roaming',
+      ctx.relative(location, from: appData),
+    );
+
+    return Directory(redirected).existsSync() ? redirected : location;
   }
 
   static String folderName = 'flux';
@@ -114,11 +162,43 @@ class PolymathConfig {
     }
   }
 
+  /// On Windows, Polymath is installed as an MSIX package, and Windows keeps a
+  /// packaged app's data in %LOCALAPPDATA%\Packages\<package family name>\LocalState.
+  /// The family name is the package name plus a hash of the publisher
+  /// (FluxGroup.FluxPolymath_42m5gadgr7drm for release builds), so we match any suffix.
+  static const String windowsPackageName = 'FluxGroup.FluxPolymath';
+
+  static String _windowsPackageFamilyName() {
+    final ctx = contextFor('windows');
+    final local = _windowsLocalAppData(ctx, Platform.environment);
+    final packages = local == null
+        ? null
+        : Directory(ctx.join(local, 'Packages'));
+
+    // Sorted so the same folder is always chosen if more than one build is installed.
+    final familyNames = <String>[
+      if (packages != null && packages.existsSync())
+        for (final dir in packages.listSync().whereType<Directory>())
+          if (ctx.basename(dir.path).startsWith('${windowsPackageName}_'))
+            ctx.basename(dir.path),
+    ]..sort();
+
+    if (familyNames.isEmpty) {
+      throw TestFailure(
+        'Polymath is not installed (no $windowsPackageName package found)',
+      );
+    }
+    return familyNames.first;
+  }
+
   static String _configPath() {
     return p.join(
       desktopRoot(
         operatingSystem: Platform.operatingSystem,
         env: Platform.environment,
+        packageFamilyName: Platform.isWindows
+            ? _windowsPackageFamilyName()
+            : null,
       ),
       'config',
       'keys.json',
@@ -131,21 +211,12 @@ class PolymathConfig {
 // --------------------------------------------------------------------------
 
 class TlsHelper {
-  static SecurityContext createContext() {
+  /// Polymath records where its certificate lives in keys.json under
+  /// "publicKeyLocation", so we never have to guess the path per platform.
+  static SecurityContext createContext(String publicKeyLocation) {
     final context = SecurityContext(withTrustedRoots: true);
 
-    final certPath = switch (Platform.operatingSystem) {
-      'linux' =>
-        '${Platform.environment['HOME']}/.local/share/com.fluxkeyboard.polymath/tls/cert.pem',
-
-      'macos' =>
-        '${Platform.environment['HOME']}/Library/Application Support/com.flux.polymath/tls/cert.pem',
-
-      'windows' =>
-        '${Platform.environment['APPDATA']}\\com.fluxkeyboard\\polymath\\tls\\cert.pem',
-
-      _ => throw UnsupportedError('Unsupported platform'),
-    };
+    final certPath = p.join(publicKeyLocation, 'cert.pem');
 
     final cert = File(certPath);
 
@@ -168,8 +239,10 @@ class ApiClient {
 
   late final http_io.IOClient _client;
 
-  ApiClient(this.baseUrl) {
-    _client = http_io.IOClient(HttpClient(context: TlsHelper.createContext()));
+  ApiClient(this.baseUrl, String publicKeyLocation) {
+    _client = http_io.IOClient(
+      HttpClient(context: TlsHelper.createContext(publicKeyLocation)),
+    );
   }
 
   Future<http.Response> get(
@@ -670,6 +743,7 @@ class Demo {
         apiKey: key,
       );
 
+      _expectSuccess(response, 'Creating graph tile "$title"');
       final jsonMap = jsonDecode(response.body) as Map<String, dynamic>;
       return jsonMap['message'] as String;
     });
@@ -693,6 +767,7 @@ class Demo {
     ids.addAll(await Future.wait(graphFutures));
 
     final gridResponse = await gridFuture;
+    _expectSuccess(gridResponse, 'Creating grid tile');
 
     final gridJson = jsonDecode(gridResponse.body) as Map<String, dynamic>;
     ids.add(gridJson['message'] as String);
@@ -784,10 +859,7 @@ class Demo {
         );
       }
 
-      final gridPayload = <String, dynamic>{
-        'id': ids[graphTitles.length],
-        'gridConfig': gridTitles.length,
-      };
+      final gridPayload = <String, dynamic>{'id': ids[graphTitles.length]};
 
       for (int cell = 0; cell < gridTitles.length; cell++) {
         final previousValue = gridValues[cell];
@@ -818,7 +890,10 @@ class Demo {
         client.put('/config/updateGenericTile', body: gridPayload, apiKey: key),
       );
 
-      await Future.wait(updateRequests);
+      final responses = await Future.wait(updateRequests);
+      for (final response in responses) {
+        _expectSuccess(response, 'Updating tile (cycle ${i + 1})');
+      }
     }
   }
 
@@ -847,7 +922,10 @@ Future<void> main() async {
   try {
     final config = PolymathConfig.load();
 
-    client = ApiClient('https://localhost:${config.port}/v1');
+    client = ApiClient(
+      'https://localhost:${config.port}/v1',
+      config.publicKeyLocation,
+    );
 
     await Demo(client).run();
 
