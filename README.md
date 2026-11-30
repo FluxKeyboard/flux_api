@@ -10,6 +10,10 @@ The certificates are fingerprinted to ensure no manipulation, this is to help pr
 
 For your plugins you will need to get the certificate to create a security context in your requests. The locations are stored in the keys.json file under the key "publicKeyLocation", an example on finding the config files necesarry to create a security context can be found in the [Blender example](Examples/BlenderShortcutContextSwitcher/config_service.py).
 
+On Windows, Polymath is installed as an MSIX package, so keys.json is in `%LOCALAPPDATA%\Packages\FluxGroup.FluxPolymath_<publisher id>\LocalState\flux\config`.
+
+Current versions of Polymath record a `publicKeyLocation` under `%APPDATA%`. On a fresh MSIX install, Windows redirects that folder into the package's private storage, so the recorded path does not exist for other applications. If the folder in `publicKeyLocation` is missing, look for the same path relative to `%APPDATA%` under `%LOCALAPPDATA%\Packages\FluxGroup.FluxPolymath_<publisher id>\LocalCache\Roaming` instead. For example, `%APPDATA%\com.fluxkeyboard\polymath\tls` becomes `...\LocalCache\Roaming\com.fluxkeyboard\polymath\tls`. Both the Blender example and the Graph and Grid demo do this.
+
 <a name="documentation-for-api-endpoints"></a>
 
 ## Documentation for API Endpoints
@@ -57,10 +61,12 @@ Any authenticated request counts, so an application that posts more often than e
 - [Color](./Models/Color.md)
 - [ErrorResponse](./Models/ErrorResponse.md)
 - [GenericGraphUpdateRequest](./Models/GenericGraphUpdateRequest.md)
+- [GenericGridUpdateRequest](./Models/GenericGridUpdateRequest.md)
 - [GenericTileCreationRequest](./Models/GenericTileCreationRequest.md)
 - [GenericTileCreationResponse](./Models/GenericTileCreationResponse.md)
 - [GenericTileUpdateRequest](./Models/GenericTileUpdateRequest.md)
 - [GenericTileUpdateResponse](./Models/GenericTileUpdateResponse.md)
+- [Grid](./Models/Grid.md)
 - [IconImportResponse](./Models/IconImportResponse.md)
 - [IconRequest](./Models/IconRequest.md)
 - [IconRequest_icons_inner](./Models/IconRequest_icons_inner.md)

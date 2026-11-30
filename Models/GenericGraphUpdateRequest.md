@@ -15,7 +15,7 @@
 | **ending**            | **String**            | The ending text to be added to the current value string                                         |       |
 | **initialValues**     | **List(Double)**      | A list of initial values you want the graph to populate with immediately                        |       |
 | **startAtZero**       | **Boolean**           | Tells the graph if the y axis should start at zero, defaults to true                            |       |
-| **minYOverride**      | **Double**            | Allows you to set a minimum Y value that the graph will not go below                            |       |
-| **maxYOverride**      | **Double**            | Allows you to set a maximum Y value that the graph will not go above                            |       |
+| **minY**              | **Double**            | Fixes the bottom of the graph's y axis at this value. Leave out to scale automatically          |       |
+| **maxY**              | **Double**            | Fixes the top of the graph's y axis at this value. Leave out to scale automatically             |       |
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
